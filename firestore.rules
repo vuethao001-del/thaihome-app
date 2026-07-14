@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function userDoc() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function role(name) { return signedIn() && userDoc().role == name; }
+    function ownerOrAdmin() { return role('owner') || role('admin'); }
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || role('admin'));
+      allow create: if signedIn() && request.auth.uid == uid;
+      allow update: if signedIn() && (request.auth.uid == uid || role('admin'));
+    }
+    match /properties/{propertyId} {
+      allow read: if resource.data.status == 'published' || (signedIn() && (resource.data.ownerId == request.auth.uid || role('admin')));
+      allow create: if ownerOrAdmin() && request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if signedIn() && (resource.data.ownerId == request.auth.uid || role('admin'));
+    }
+    match /favorites/{favoriteId} { allow read: if signedIn() && resource.data.userId == request.auth.uid; allow create: if signedIn() && request.resource.data.userId == request.auth.uid; allow update, delete: if signedIn() && resource.data.userId == request.auth.uid; }
+    match /messages/{messageId} { allow read: if signedIn() && (resource.data.fromId == request.auth.uid || resource.data.toId == request.auth.uid); allow create: if signedIn() && request.resource.data.fromId == request.auth.uid; }
+    match /reports/{reportId} { allow create: if signedIn(); allow read, update: if role('admin'); }
+    match /plans/{planId} { allow read: if true; allow write: if role('admin'); }
+    match /subscriptions/{subscriptionId} { allow read: if signedIn() && (resource.data.ownerId == request.auth.uid || role('admin')); allow write: if role('admin'); }
+    match /payments/{paymentId} { allow read: if signedIn() && (resource.data.ownerId == request.auth.uid || role('admin')); allow write: if role('admin'); }
+    match /notifications/{notificationId} { allow read, update: if signedIn() && resource.data.userId == request.auth.uid; allow create: if role('admin'); }
+  }
+}
